@@ -24,28 +24,53 @@
 #include "storage.h"
 
 
-static void flash_read(uint32_t addr, uint32_t *data, uint32_t length)
-{
-	__IO uint32_t *ptr = (__IO uint32_t *) addr;
 
-	while (length-- > 0) {
-		*(data++) = *(ptr++);
-	}
+static void flash_read(uint32_t addr, void *buffer, uint32_t length)
+{
+        __IO uint32_t *ptr = (__IO uint32_t *) addr;
+        uint8_t *dst = (uint8_t *) buffer;
+        uint32_t word;
+
+        while (length-- > 0) {
+                word = *(ptr++);
+
+                dst[0] = (uint8_t) word;
+                dst[1] = (uint8_t) (word >> 8);
+                dst[2] = (uint8_t) (word >> 16);
+                dst[3] = (uint8_t) (word >> 24);
+
+                dst += sizeof(uint32_t);
+        }
 }
 
-static int8_t flash_write(uint32_t addr, uint32_t *data, uint32_t length)
+
+static int8_t flash_write(uint32_t addr, const void *buffer, uint32_t length)
 {
-	__IO uint32_t *ptr = (__IO uint32_t *) addr;
-	HAL_StatusTypeDef status;
+        __IO uint32_t *ptr = (__IO uint32_t *) addr;
+        const uint8_t *src = (const uint8_t *) buffer;
+        HAL_StatusTypeDef status;
+        uint32_t word;
 
-	while (length-- > 0) {
-		status = HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, (uint32_t) (ptr++), (uint32_t) *(data++));
-		if (status != HAL_OK) {
-			return -1;
-		}
-	}
+        while (length-- > 0) {
+                word = (uint32_t) src[0]
+                     | ((uint32_t) src[1] << 8)
+                     | ((uint32_t) src[2] << 16)
+                     | ((uint32_t) src[3] << 24);
 
-	return 0;
+                status = HAL_FLASH_Program(
+                        FLASH_TYPEPROGRAM_WORD,
+                        (uint32_t) (ptr++),
+                        word
+                );
+
+                if (status != HAL_OK) {
+                        return -1;
+                }
+
+                src += sizeof(uint32_t);
+        }
+
+        return 0;
 }
 
 static int16_t flash_erase_page(uint32_t addr)
@@ -61,7 +86,7 @@ static int16_t flash_erase_page(uint32_t addr)
 	return (HAL_FLASHEx_Erase(&erase_init, &error) == HAL_OK ? 0 : -1);
 }
 
-int8_t storage_read(uint32_t offset, uint32_t *data, uint32_t length)
+int8_t storage_read(uint32_t offset, void *data, uint32_t length)
 {
 	if (length == 0) {
 		/* Nothing to do */
@@ -77,69 +102,76 @@ int8_t storage_read(uint32_t offset, uint32_t *data, uint32_t length)
 	return 0;
 }
 
-static int8_t write_within_page(uint32_t addr, uint32_t *data, uint32_t length)
+
+static int8_t write_within_page(uint32_t addr, const void *buffer, uint32_t length)
 {
-	uint32_t page[STORAGE_PAGE_SIZE];
-	uint32_t page_addr = addr & ~((STORAGE_PAGE_SIZE << 2) - 1);
-	uint32_t offset_in_page = (addr >> 2) & (STORAGE_PAGE_SIZE - 1);
-	uint32_t i = 0;
+        uint32_t page[STORAGE_PAGE_SIZE];
+        uint8_t *page_bytes = (uint8_t *) page;
+        const uint8_t *src = (const uint8_t *) buffer;
 
-	if (length > STORAGE_PAGE_SIZE - offset_in_page) {
-		return -1;
-	}
+        uint32_t page_addr = addr & ~((STORAGE_PAGE_SIZE << 2) - 1);
+        uint32_t offset_in_page = (addr >> 2) & (STORAGE_PAGE_SIZE - 1);
+        uint32_t byte_offset = offset_in_page * sizeof(uint32_t);
+        uint32_t byte_length = length * sizeof(uint32_t);
+        uint32_t i;
 
-	/* Read the page if needed */
-	if (offset_in_page != 0 ||  length < STORAGE_PAGE_SIZE) {
-		flash_read(page_addr, page, STORAGE_PAGE_SIZE);
-	}
+        if (length > STORAGE_PAGE_SIZE - offset_in_page) {
+                return -1;
+        }
 
-	/* Update the page */
-	for (i = 0; i < length; i++) {
-		page[offset_in_page + i] = data[i];
-	}
+        /* Read the page if needed */
+        if (offset_in_page != 0 || length < STORAGE_PAGE_SIZE) {
+                flash_read(page_addr, page, STORAGE_PAGE_SIZE);
+        }
 
-	/* Erase the page */
-	if (flash_erase_page(page_addr) < 0) {
-		return -1;
-	}
+        /* Update the page without assuming source alignment */
+        for (i = 0; i < byte_length; i++) {
+                page_bytes[byte_offset + i] = src[i];
+        }
 
-	/* Write the page back */
-	if (flash_write(page_addr, page, STORAGE_PAGE_SIZE) < 0) {
-		return -1;
-	}
+        /* Erase the page */
+        if (flash_erase_page(page_addr) < 0) {
+                return -1;
+        }
 
-	return 0;
+        /* Write the page back */
+        if (flash_write(page_addr, page, STORAGE_PAGE_SIZE) < 0) {
+                return -1;
+        }
+
+        return 0;
 }
 
-int8_t storage_write(uint32_t offset, uint32_t *data, uint32_t length)
+
+int8_t storage_write(uint32_t offset, const void *buffer, uint32_t length)
 {
-	uint32_t page_len;
-	uint32_t addr = STORAGE_BASE_ADDRESS + (offset << 2);
+        uint32_t page_len;
+        uint32_t addr = STORAGE_BASE_ADDRESS + (offset << 2);
+        const uint8_t *src = (const uint8_t *) buffer;
 
-	HAL_FLASH_Unlock();
+        HAL_FLASH_Unlock();
 
-	while (length > 0) {
-		/* Either a first partial page or a full page */
-		page_len = STORAGE_PAGE_SIZE - ((addr >> 2) & (STORAGE_PAGE_SIZE - 1));
+        while (length > 0) {
+                /* Either a first partial page or a full page */
+                page_len = STORAGE_PAGE_SIZE - ((addr >> 2) & (STORAGE_PAGE_SIZE - 1));
 
-		if (page_len > length) {
-			/* Partial page */
-			page_len = length;
-		}
+                if (page_len > length) {
+                        page_len = length;
+                }
 
-		if (write_within_page(addr, data, page_len) < 0) {
-			HAL_FLASH_Lock();
-			return -1;
-		}
+                if (write_within_page(addr, src, page_len) < 0) {
+                        HAL_FLASH_Lock();
+                        return -1;
+                }
 
-		addr += page_len << 2;
-		data += page_len;
-		length -= page_len;
-	}
+                addr += page_len << 2;
+                src += page_len * sizeof(uint32_t);
+                length -= page_len;
+        }
 
-	HAL_FLASH_Lock();
+        HAL_FLASH_Lock();
 
-	return 0;
+        return 0;
 }
 
 int8_t storage_erase(void)
