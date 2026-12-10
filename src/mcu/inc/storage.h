@@ -25,8 +25,8 @@
 #include "mcu.h"
 
 
-int8_t storage_read(uint32_t offset, uint32_t *data, uint32_t length);
-int8_t storage_write(uint32_t offset, uint32_t *data, uint32_t length);
+int8_t storage_read(uint32_t offset, void *data, uint32_t length);
+int8_t storage_write(uint32_t offset, const void *data, uint32_t length);
 int8_t storage_erase(void);
 
 #endif /* _STORAGE_H_ */

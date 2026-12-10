@@ -78,7 +78,7 @@ int8_t rom_load(uint8_t slot)
 
 		if ((i % PAGE_SIZE_U12) == 0 || i == size) {
 			/* Flash the page */
-			if (storage_write(STORAGE_ROM_OFFSET + ((i - 1)/PAGE_SIZE_U12) * STORAGE_PAGE_SIZE, (uint32_t *) steps, ((((i - 1) % PAGE_SIZE_U12) + 1) * sizeof(u12_t) + sizeof(uint32_t) - 1)/sizeof(uint32_t)) < 0) {
+			if (storage_write(STORAGE_ROM_OFFSET + ((i - 1)/PAGE_SIZE_U12) * STORAGE_PAGE_SIZE, steps, ((((i - 1) % PAGE_SIZE_U12) + 1) * sizeof(u12_t) + sizeof(uint32_t) - 1)/sizeof(uint32_t)) < 0) {
 				/* Error */
 				f_close(&f);
 				return -1;
@@ -109,7 +109,7 @@ uint8_t rom_is_loaded(void)
 	u12_t *reset_vector;
 
 	/* Read between 1 and 2 words */
-	if (storage_read(STORAGE_ROM_OFFSET + (RESET_VECTOR_ADDR_U8 >> 2), (uint32_t *) buf, ((RESET_VECTOR_ADDR_U8 & 0x3) + sizeof(u12_t) + sizeof(uint32_t) - 1)/sizeof(uint32_t)) < 0) {
+	if (storage_read(STORAGE_ROM_OFFSET + (RESET_VECTOR_ADDR_U8 >> 2), buf, ((RESET_VECTOR_ADDR_U8 & 0x3) + sizeof(u12_t) + sizeof(uint32_t) - 1)/sizeof(uint32_t)) < 0) {
 		return 0;
 	}
 

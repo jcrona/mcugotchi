@@ -44,7 +44,7 @@ static DSTATUS storage_drv_status(BYTE lun)
 
 static DRESULT storage_drv_read(BYTE lun, BYTE *buff, DWORD sector, UINT count)
 {
-	if (storage_read(STORAGE_FS_OFFSET + sector * (STORAGE_BLK_SIZE >> 2), (uint32_t *) buff, count * (STORAGE_BLK_SIZE >> 2)) < 0) {
+	if (storage_read(STORAGE_FS_OFFSET + sector * (STORAGE_BLK_SIZE >> 2), buff, count * (STORAGE_BLK_SIZE >> 2)) < 0) {
 		return RES_ERROR;
 	}
 
@@ -54,7 +54,7 @@ static DRESULT storage_drv_read(BYTE lun, BYTE *buff, DWORD sector, UINT count)
 #if _USE_WRITE == 1
 static DRESULT storage_drv_write(BYTE lun, const BYTE *buff, DWORD sector, UINT count)
 {
-	if (storage_write(STORAGE_FS_OFFSET + sector * (STORAGE_BLK_SIZE >> 2), (uint32_t *) buff, count * (STORAGE_BLK_SIZE >> 2)) < 0) {
+	if (storage_write(STORAGE_FS_OFFSET + sector * (STORAGE_BLK_SIZE >> 2), buff, count * (STORAGE_BLK_SIZE >> 2)) < 0) {
 		return RES_ERROR;
 	}
 
